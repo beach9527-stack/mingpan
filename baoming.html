@@ -50,8 +50,11 @@
   <div class="card">
     <h2>我要报名</h2>
     <input type="text" id="name" placeholder="填角色名" maxlength="20">
+    <div style="margin-top:12px;color:#ffd97a;font-size:15px">① 点你的职业</div>
     <div class="opts" id="jobs"></div>
+    <div style="margin-top:12px;color:#ffd97a;font-size:15px">② 点你的职责（坦克 / 治疗 / 输出）</div>
     <div class="opts" id="roles"></div>
+    <div style="margin-top:12px;color:#ffd97a;font-size:15px">③ 点参加状态</div>
     <div class="opts" id="statuses"></div>
     <button class="big" id="submit">报名参加</button>
     <button class="ghost" id="share">分享给队友</button>
@@ -162,8 +165,8 @@ function submitSignup(entry, tries) {
 $("submit").onclick = function() {
   var name = $("name").value.trim();
   if (!name) return msg("先填角色名", true);
-  if (!sel.job) return msg("点一下你的职业", true);
-  if (!sel.role) return msg("点一下你的职责", true);
+  if (!sel.job) { $("jobs").scrollIntoView({behavior:"smooth",block:"center"}); return msg("还差一步：点一下你的职业（上面①那排）", true); }
+  if (!sel.role) { $("roles").scrollIntoView({behavior:"smooth",block:"center"}); return msg("还差一步：点一下你的职责，就是坦克、治疗、输出那一排（上面②）", true); }
   var btn = $("submit"); btn.disabled = true; btn.textContent = "报名中…"; msg("");
   var entry = { name: name, job: sel.job, role: sel.role, status: sel.status, t: Date.now() };
   submitSignup(entry, 2).then(function(e) {
