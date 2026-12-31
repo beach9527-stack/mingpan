@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>魔兽活动报名</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #17130f; color: #f3e9d2; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 18px 14px 40px; }
+  h1 { font-size: 24px; margin: 6px 0 4px; color: #ffd97a; text-align: center; }
+  .sub { text-align: center; color: #cbb98f; font-size: 14px; margin-bottom: 14px; }
+  .counts { display: flex; gap: 8px; margin-bottom: 14px; }
+  .count { flex: 1; background: #241c12; border: 1px solid #4a3a20; border-radius: 12px; padding: 10px 4px; text-align: center; }
+  .count b { display: block; font-size: 26px; color: #ffd97a; }
+  .count span { font-size: 13px; color: #cbb98f; }
+  .card { background: #201910; border: 1px solid #4a3a20; border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; color: #ffd97a; }
+  input[type=text] { width: 100%; font-size: 18px; padding: 12px; border-radius: 10px; border: 1px solid #6b5527; background: #120e08; color: #fff; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  .opt { flex: 1 1 28%; padding: 13px 4px; font-size: 17px; text-align: center; border-radius: 10px; border: 1px solid #6b5527; background: #2b2113; color: #f3e9d2; cursor: pointer; }
+  .opt.on { background: #b8860b; color: #fff; border-color: #ffd97a; font-weight: bold; }
+  .big { width: 100%; padding: 16px; font-size: 20px; font-weight: bold; border: 0; border-radius: 12px; background: #b8860b; color: #fff; cursor: pointer; margin-top: 12px; }
+  .big:disabled { opacity: .5; }
+  .ghost { width: 100%; padding: 13px; font-size: 16px; border-radius: 12px; background: transparent; border: 1px solid #6b5527; color: #ffd97a; cursor: pointer; margin-top: 10px; }
+  .msg { text-align: center; min-height: 22px; font-size: 15px; margin-top: 10px; color: #9fe870; }
+  .msg.err { color: #ff8a7a; }
+  .group { margin-bottom: 10px; }
+  .group h3 { margin: 8px 0 6px; font-size: 15px; color: #ffd97a; }
+  .row { display: flex; justify-content: space-between; padding: 8px 10px; background: #171208; border-radius: 8px; margin-bottom: 6px; font-size: 16px; }
+  .row .st { color: #cbb98f; font-size: 14px; }
+  .empty { color: #8a7a55; font-size: 14px; padding: 4px 2px; }
+  details { margin-top: 18px; color: #cbb98f; font-size: 14px; }
+  summary { cursor: pointer; padding: 8px 0; }
+  .foot { text-align: center; color: #8a7a55; font-size: 12px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">活动报名</h1>
+  <div class="sub">点开就能报，不用注册 · 满员自动算替补</div>
+
+  <div class="counts">
+    <div class="count"><b id="cTotal">-</b><span>首发人数</span></div>
+    <div class="count"><b id="cTank">-</b><span>坦克</span></div>
+    <div class="count"><b id="cHeal">-</b><span>治疗</span></div>
+    <div class="count"><b id="cDps">-</b><span>输出</span></div>
+  </div>
+
+  <div class="card">
+    <h2>我要报名</h2>
+    <input type="text" id="name" placeholder="填角色名" maxlength="20">
+    <div class="opts" id="jobs"></div>
+    <div class="opts" id="roles"></div>
+    <div class="opts" id="statuses"></div>
+    <button class="big" id="submit">报名参加</button>
+    <button class="ghost" id="share">分享给队友</button>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>报名名单 <span id="capNote" style="color:#cbb98f;font-size:13px"></span></h2>
+    <div id="list"><div class="empty">正在读取名单…</div></div>
+    <button class="ghost" id="copyList">复制名单发群里</button>
+  </div>
+
+  <details>
+    <summary>团长区：新建下一场活动</summary>
+    <div class="card" style="margin-top:10px">
+      <input type="text" id="newTitle" placeholder="新活动标题，如：周六晚海加尔峰20人">
+      <input type="text" id="newCap" placeholder="首发人数上限，如：20" inputmode="numeric" style="margin-top:8px">
+      <button class="ghost" id="newActivity">新建活动（清空当前名单）</button>
+    </div>
+  </details>
+
+  <div class="foot">报名数据只存角色名、职业、职责 · 最终名单以团长群里公布为准</div>
+</div>
+
+<script>
+var STORE_ID = "ff808181a2289a8e01a2cb6696047885";
+var API = "https://api.restful-api.dev/objects/" + STORE_ID;
+var PAGE_URL = "https://beach9527-stack.github.io/mingpan/baoming.html";
+var JOBS = ["战士","圣骑士","猎人","盗贼","牧师","萨满","法师","术士","德鲁伊"];
+var ROLES = ["坦克","治疗","输出"];
+var STATUSES = ["首发","替补","请假"];
+var sel = { job: "", role: "", status: "首发" };
+var state = { activity: { title: "活动报名", cap: 10 }, signups: [] };
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function msg(t, err) { var m = $("msg"); m.textContent = t || ""; m.className = "msg" + (err ? " err" : ""); }
+
+function buildOpts(elId, items, key) {
+  var box = $(elId); box.innerHTML = "";
+  items.forEach(function(it) {
+    var d = document.createElement("div");
+    d.className = "opt" + (sel[key] === it ? " on" : "");
+    d.textContent = it;
+    d.onclick = function() { sel[key] = it; buildOpts(elId, items, key); };
+    box.appendChild(d);
+  });
+}
+buildOpts("jobs", JOBS, "job");
+buildOpts("roles", ROLES, "role");
+buildOpts("statuses", STATUSES, "status");
+
+function render() {
+  var cap = state.activity.cap || 10;
+  $("title").textContent = state.activity.title || "活动报名";
+  document.title = state.activity.title || "活动报名";
+  var starters = state.signups.filter(function(s){ return s.status === "首发"; });
+  $("cTotal").textContent = starters.length + "/" + cap;
+  $("cTank").textContent = starters.filter(function(s){ return s.role === "坦克"; }).length;
+  $("cHeal").textContent = starters.filter(function(s){ return s.role === "治疗"; }).length;
+  $("cDps").textContent = starters.filter(function(s){ return s.role === "输出"; }).length;
+  $("capNote").textContent = starters.length >= cap ? "（首发已满，再报自动算替补）" : "";
+  var html = "";
+  ROLES.concat(["替补","请假"]).forEach(function(g) {
+    var rows = state.signups.filter(function(s){
+      return g === "替补" || g === "请假" ? s.status === g : (s.status === "首发" && s.role === g);
+    });
+    html += '<div class="group"><h3>' + g + "（" + rows.length + "）</h3>";
+    if (!rows.length) html += '<div class="empty">暂无</div>';
+    rows.forEach(function(s, i) {
+      html += '<div class="row"><span>' + (i+1) + ". " + esc(s.name) + '</span><span class="st">' + esc(s.job) + " · " + esc(s.role) + "</span></div>";
+    });
+    html += "</div>";
+  });
+  $("list").innerHTML = html;
+}
+
+function load() {
+  return fetch(API).then(function(r){ return r.json(); }).then(function(d) {
+    if (d && d.data && d.data.activity) { state = d.data; if (!state.signups) state.signups = []; }
+    render();
+    return state;
+  });
+}
+
+function save(next) {
+  return fetch(API, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "wow-baoming-xu", data: next })
+  }).then(function(r){ return r.json(); });
+}
+
+function submitSignup(entry, tries) {
+  return load().then(function(cur) {
+    var cap = cur.activity.cap || 10;
+    var starters = cur.signups.filter(function(s){ return s.status === "首发"; }).length;
+    if (entry.status === "首发" && starters >= cap) entry.status = "替补";
+    var next = { activity: cur.activity, signups: cur.signups.filter(function(s){ return s.name !== entry.name; }).concat([entry]) };
+    return save(next).then(function(){ return load(); }).then(function(after) {
+      var ok = after.signups.some(function(s){ return s.name === entry.name; });
+      if (!ok && tries > 0) return submitSignup(entry, tries - 1);
+      return entry;
+    });
+  });
+}
+
+$("submit").onclick = function() {
+  var name = $("name").value.trim();
+  if (!name) return msg("先填角色名", true);
+  if (!sel.job) return msg("点一下你的职业", true);
+  if (!sel.role) return msg("点一下你的职责", true);
+  var btn = $("submit"); btn.disabled = true; btn.textContent = "报名中…"; msg("");
+  var entry = { name: name, job: sel.job, role: sel.role, status: sel.status, t: Date.now() };
+  submitSignup(entry, 2).then(function(e) {
+    btn.disabled = false; btn.textContent = "报名参加";
+    msg(e.status === "替补" && sel.status === "首发" ? "首发已满，你已报为替补" : "报名成功：" + e.name + "（" + e.status + "）");
+    try { localStorage.setItem("baoming_name", name); } catch (err) {}
+  }).catch(function() {
+    btn.disabled = false; btn.textContent = "报名参加";
+    msg("报名没发出去，检查网络再点一次；还不行就把角色名职业职责发群里", true);
+  });
+};
+
+$("share").onclick = function() {
+  var text = "【" + state.activity.title + "】\n点链接报名：填角色名，点选职业和职责就行。\n报名链接：" + PAGE_URL;
+  if (navigator.share) {
+    navigator.share({ title: state.activity.title, text: text }).catch(function(){});
+  } else if (navigator.clipboard) {
+    navigator.clipboard.writeText(text).then(function(){ msg("已复制，粘贴到微信群即可"); });
+  } else { msg("复制这个链接发群里：" + PAGE_URL); }
+};
+
+$("copyList").onclick = function() {
+  var cap = state.activity.cap || 10;
+  var lines = ["【" + state.activity.title + "】报名名单"];
+  ROLES.concat(["替补","请假"]).forEach(function(g) {
+    var rows = state.signups.filter(function(s){
+      return g === "替补" || g === "请假" ? s.status === g : (s.status === "首发" && s.role === g);
+    });
+    lines.push(g + "（" + rows.length + "）：" + (rows.map(function(s){ return s.name + "(" + s.job + ")"; }).join("、") || "暂无"));
+  });
+  lines.push("报名链接：" + PAGE_URL);
+  var text = lines.join("\n");
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ msg("名单已复制，粘贴到微信群即可"); });
+  else msg(text);
+};
+
+$("newActivity").onclick = function() {
+  var t = $("newTitle").value.trim();
+  var cap = parseInt($("newCap").value, 10);
+  if (!t) return msg("先填新活动标题", true);
+  if (!cap || cap < 1 || cap > 100) return msg("首发人数上限填 1 到 100", true);
+  if (!confirm("新建活动会清空当前名单，确定吗？")) return;
+  save({ activity: { title: t, cap: cap }, signups: [] }).then(load).then(function(){ msg("新活动已建好"); })
+    .catch(function(){ msg("新建失败，检查网络再试", true); });
+};
+
+try { var saved = localStorage.getItem("baoming_name"); if (saved) $("name").value = saved; } catch (e) {}
+load().catch(function(){ $("list").innerHTML = '<div class="empty">名单读取失败，检查网络后刷新页面</div>'; });
+</script>
+</body>
+</html>
