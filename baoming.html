@@ -48,10 +48,11 @@
 <div class="wrap">
   <div class="notice"><span class="notice-track" id="notice">公告加载中…</span></div>
   <h1 id="title">活动报名</h1>
-  <div class="sub">点开就能报，不用注册 · 满员自动算替补</div>
+  <div class="sub">意向池报名一次长期保留 · 每晚点一下“今晚还来”确认 · 凑齐就开组</div>
+  <div id="gap" style="text-align:center;font-size:17px;font-weight:bold;color:#ffcf5c;margin-bottom:12px"></div>
 
   <div class="counts">
-    <div class="count"><b id="cTotal">-</b><span>首发人数</span></div>
+    <div class="count"><b id="cTotal">-</b><span>今晚确认首发</span></div>
     <div class="count"><b id="cTank">-</b><span>坦克</span></div>
     <div class="count"><b id="cHeal">-</b><span>治疗</span></div>
     <div class="count"><b id="cDps">-</b><span>输出</span></div>
@@ -68,7 +69,8 @@
     <div class="opts" id="times"></div>
     <div style="margin-top:12px;color:#ffd97a;font-size:15px">④ 点参加状态</div>
     <div class="opts" id="statuses"></div>
-    <button class="big" id="submit">报名参加</button>
+    <button class="big" id="submit">报名参加（加入意向池）</button>
+    <button class="big" id="confirmBtn" style="background:#1d7a3a">今晚还来，确认</button>
     <button class="ghost" id="share">分享给队友</button>
     <div class="msg" id="msg"></div>
   </div>
@@ -105,6 +107,8 @@ var sel = { job: "", role: "", status: "首发", times: [] };
 var state = { activity: { title: "活动报名", cap: 10 }, signups: [], announcement: "" };
 
 function $(id) { return document.getElementById(id); }
+function todayStr() { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth()+1) + "-" + d.getDate(); }
+function needCounts(cap) { var tank = Math.max(1, Math.round(cap * 0.2)); var heal = Math.max(1, Math.round(cap * 0.2)); return { "坦克": tank, "治疗": heal, "输出": cap - tank - heal }; }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 function msg(t, err) { var m = $("msg"); m.textContent = t || ""; m.className = "msg" + (err ? " err" : ""); }
 
@@ -145,21 +149,33 @@ buildTimes();
 
 function render() {
   var cap = state.activity.cap || 10;
+  var today = todayStr();
   $("title").textContent = state.activity.title || "活动报名";
-  $("notice").textContent = state.announcement ? "【公告】" + state.announcement : "【公告】暂无公告，报名后留意群里通知";
   document.title = state.activity.title || "活动报名";
-  var starters = state.signups.filter(function(s){ return s.status === "首发"; });
+  $("notice").textContent = state.announcement ? "【公告】" + state.announcement : "【公告】暂无公告，报名后留意群里通知";
+  var confirmed = state.signups.filter(function(s){ return s.confirmDate === today; });
+  var starters = confirmed.filter(function(s){ return s.status === "首发"; });
   $("cTotal").textContent = starters.length + "/" + cap;
   $("cTank").textContent = starters.filter(function(s){ return s.role === "坦克"; }).length;
   $("cHeal").textContent = starters.filter(function(s){ return s.role === "治疗"; }).length;
   $("cDps").textContent = starters.filter(function(s){ return s.role === "输出"; }).length;
-  $("capNote").textContent = starters.length >= cap ? "（首发已满，再报自动算替补）" : "";
+  var need = needCounts(cap);
+  var lack = ROLES.map(function(r){
+    var have = starters.filter(function(s){ return s.role === r; }).length;
+    return have < need[r] ? "还差" + (need[r] - have) + "个" + r : "";
+  }).filter(Boolean);
+  $("gap").textContent = starters.length >= cap && !lack.length
+    ? "今晚已凑齐，可以开组了"
+    : "今晚确认 " + starters.length + "/" + cap + (lack.length ? " · " + lack.join("、") : "") + " · 意向池共 " + state.signups.length + " 人";
+  $("capNote").textContent = starters.length >= cap ? "（今晚首发已满，再报自动算替补）" : "";
   var html = "";
-  ROLES.concat(["替补","请假"]).forEach(function(g) {
+  ROLES.concat(["替补","请假","意向池未确认"]).forEach(function(g) {
     var rows = state.signups.filter(function(s){
+      if (g === "意向池未确认") return s.confirmDate !== today;
+      if (s.confirmDate !== today) return false;
       return g === "替补" || g === "请假" ? s.status === g : (s.status === "首发" && s.role === g);
     });
-    html += '<div class="group"><h3>' + g + "（" + rows.length + "）</h3>";
+    html += '<div class="group"><h3>' + (g === "意向池未确认" ? g + "（点“今晚还来”确认）" : "今晚确认 · " + g) + "（" + rows.length + "）</h3>";
     if (!rows.length) html += '<div class="empty">暂无</div>';
     rows.forEach(function(s, i) {
       html += '<div class="row"><span>' + (i+1) + ". " + esc(s.name) + '</span><span class="st">' + esc(s.job) + " · " + esc(s.role) + (s.time ? " · " + esc(s.time) + (s.time === "一直在线" ? "" : "在线") : "") + "</span></div>";
@@ -188,7 +204,7 @@ function save(next) {
 function submitSignup(entry, tries) {
   return load().then(function(cur) {
     var cap = cur.activity.cap || 10;
-    var starters = cur.signups.filter(function(s){ return s.status === "首发"; }).length;
+    var starters = cur.signups.filter(function(s){ return s.status === "首发" && s.confirmDate === todayStr(); }).length;
     if (entry.status === "首发" && starters >= cap) entry.status = "替补";
     var next = { activity: cur.activity, announcement: cur.announcement || "", signups: cur.signups.filter(function(s){ return s.name !== entry.name; }).concat([entry]) };
     return save(next).then(function(){ return load(); }).then(function(after) {
@@ -206,15 +222,34 @@ $("submit").onclick = function() {
   if (!sel.role) { $("roles").scrollIntoView({behavior:"smooth",block:"center"}); return msg("还差一步：点一下你的职责，就是坦克、治疗、输出那一排（上面②）", true); }
   if (!sel.times.length) { $("times").scrollIntoView({behavior:"smooth",block:"center"}); return msg("还差一步：点一下你在线的时间（紫色那一排，上面③，可多选）", true); }
   var btn = $("submit"); btn.disabled = true; btn.textContent = "报名中…"; msg("");
-  var entry = { name: name, job: sel.job, role: sel.role, status: sel.status, time: sel.times.join("、"), t: Date.now() };
+  var entry = { name: name, job: sel.job, role: sel.role, status: sel.status, time: sel.times.join("、"), confirmDate: todayStr(), t: Date.now() };
   submitSignup(entry, 2).then(function(e) {
     btn.disabled = false; btn.textContent = "报名参加";
-    msg(e.status === "替补" && sel.status === "首发" ? "首发已满，你已报为替补" : "报名成功：" + e.name + "（" + e.status + "）");
+    msg(e.status === "替补" && sel.status === "首发" ? "今晚首发已满，你已报为替补，意向已保留" : "报名成功：" + e.name + "（" + e.status + "），今晚已确认，明晚点一下确认就行");
     try { localStorage.setItem("baoming_name", name); } catch (err) {}
   }).catch(function() {
     btn.disabled = false; btn.textContent = "报名参加";
     msg("报名没发出去，检查网络再点一次；还不行就把角色名职业职责发群里", true);
   });
+};
+
+$("confirmBtn").onclick = function() {
+  var name = $("name").value.trim();
+  if (!name) return msg("先填你的角色名，再点确认", true);
+  var btn = $("confirmBtn"); btn.disabled = true; btn.textContent = "确认中…"; msg("");
+  load().then(function(cur) {
+    var found = cur.signups.some(function(s){ return s.name === name; });
+    if (!found) { btn.disabled = false; btn.textContent = "今晚还来，确认"; return msg("意向池里没找到这个角色名，先填好职业职责时间点报名", true); }
+    var next = { activity: cur.activity, announcement: cur.announcement || "", signups: cur.signups.map(function(s){
+      if (s.name !== name) return s;
+      var c = {}; for (var k in s) c[k] = s[k]; c.confirmDate = todayStr(); c.t = Date.now(); return c;
+    }) };
+    return save(next).then(load).then(function(){
+      btn.disabled = false; btn.textContent = "今晚还来，确认";
+      msg("已确认：" + name + " 今晚来");
+      try { localStorage.setItem("baoming_name", name); } catch (err) {}
+    });
+  }).catch(function(){ btn.disabled = false; btn.textContent = "今晚还来，确认"; msg("确认没发出去，检查网络再点一次", true); });
 };
 
 $("share").onclick = function() {
@@ -229,8 +264,10 @@ $("share").onclick = function() {
 $("copyList").onclick = function() {
   var cap = state.activity.cap || 10;
   var lines = ["【" + state.activity.title + "】报名名单"];
+  lines.push($("gap").textContent);
   ROLES.concat(["替补","请假"]).forEach(function(g) {
     var rows = state.signups.filter(function(s){
+      if (s.confirmDate !== todayStr()) return false;
       return g === "替补" || g === "请假" ? s.status === g : (s.status === "首发" && s.role === g);
     });
     lines.push(g + "（" + rows.length + "）：" + (rows.map(function(s){ return s.name + "(" + s.job + (s.time ? "," + s.time + (s.time === "一直在线" ? "" : "在线") : "") + ")"; }).join("、") || "暂无"));
