@@ -39,10 +39,14 @@
   details { margin-top: 18px; color: #cbb98f; font-size: 14px; }
   summary { cursor: pointer; padding: 8px 0; }
   .foot { text-align: center; color: #8a7a55; font-size: 12px; margin-top: 20px; }
+  .notice { overflow: hidden; background: #7a1f1f; border: 2px solid #ffcf5c; border-radius: 12px; margin-bottom: 14px; padding: 12px 0; }
+  .notice-track { display: inline-block; white-space: nowrap; font-size: 19px; font-weight: bold; color: #ffe9a8; animation: scrollNotice 18s linear infinite; padding-left: 100%; }
+  @keyframes scrollNotice { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="notice"><span class="notice-track" id="notice">公告加载中…</span></div>
   <h1 id="title">活动报名</h1>
   <div class="sub">点开就能报，不用注册 · 满员自动算替补</div>
 
@@ -81,6 +85,8 @@
       <input type="text" id="newTitle" placeholder="新活动标题，如：周六晚海加尔峰20人">
       <input type="text" id="newCap" placeholder="首发人数上限，如：20" inputmode="numeric" style="margin-top:8px">
       <button class="ghost" id="newActivity">新建活动（清空当前名单）</button>
+      <input type="text" id="noticeInput" placeholder="今日公告，如：今晚20点深穴，缺1坦克" style="margin-top:14px">
+      <button class="ghost" id="saveNotice">发布公告（页面顶部滚动显示）</button>
     </div>
   </details>
 
@@ -96,7 +102,7 @@ var ROLES = ["坦克","治疗","输出"];
 var STATUSES = ["首发","替补","请假"];
 var TIMES = ["18点","19点","20点","21点","22点","23点","一直在线"];
 var sel = { job: "", role: "", status: "首发", times: [] };
-var state = { activity: { title: "活动报名", cap: 10 }, signups: [] };
+var state = { activity: { title: "活动报名", cap: 10 }, signups: [], announcement: "" };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -140,6 +146,7 @@ buildTimes();
 function render() {
   var cap = state.activity.cap || 10;
   $("title").textContent = state.activity.title || "活动报名";
+  $("notice").textContent = state.announcement ? "【公告】" + state.announcement : "【公告】暂无公告，报名后留意群里通知";
   document.title = state.activity.title || "活动报名";
   var starters = state.signups.filter(function(s){ return s.status === "首发"; });
   $("cTotal").textContent = starters.length + "/" + cap;
@@ -183,7 +190,7 @@ function submitSignup(entry, tries) {
     var cap = cur.activity.cap || 10;
     var starters = cur.signups.filter(function(s){ return s.status === "首发"; }).length;
     if (entry.status === "首发" && starters >= cap) entry.status = "替补";
-    var next = { activity: cur.activity, signups: cur.signups.filter(function(s){ return s.name !== entry.name; }).concat([entry]) };
+    var next = { activity: cur.activity, announcement: cur.announcement || "", signups: cur.signups.filter(function(s){ return s.name !== entry.name; }).concat([entry]) };
     return save(next).then(function(){ return load(); }).then(function(after) {
       var ok = after.signups.some(function(s){ return s.name === entry.name; });
       if (!ok && tries > 0) return submitSignup(entry, tries - 1);
@@ -240,8 +247,17 @@ $("newActivity").onclick = function() {
   if (!t) return msg("先填新活动标题", true);
   if (!cap || cap < 1 || cap > 100) return msg("首发人数上限填 1 到 100", true);
   if (!confirm("新建活动会清空当前名单，确定吗？")) return;
-  save({ activity: { title: t, cap: cap }, signups: [] }).then(load).then(function(){ msg("新活动已建好"); })
+  save({ activity: { title: t, cap: cap }, announcement: state.announcement || "", signups: [] }).then(load).then(function(){ msg("新活动已建好"); })
     .catch(function(){ msg("新建失败，检查网络再试", true); });
+};
+
+$("saveNotice").onclick = function() {
+  var text = $("noticeInput").value.trim();
+  if (!text) return msg("先填公告内容", true);
+  load().then(function(cur) {
+    return save({ activity: cur.activity, announcement: text, signups: cur.signups });
+  }).then(load).then(function(){ msg("公告已发布，页面顶部滚动显示"); })
+    .catch(function(){ msg("公告发布失败，检查网络再试", true); });
 };
 
 try { var saved = localStorage.getItem("baoming_name"); if (saved) $("name").value = saved; } catch (e) {}
